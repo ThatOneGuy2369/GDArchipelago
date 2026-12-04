@@ -204,9 +204,10 @@ static void testProtocolAndReports(const Json& sd) {
     const Level* demon = nullptr;
     for (auto& lv : h.s.cfg.levels) if (lv.tier == "easy_demon") { demon = &lv; break; }
     if (demon) {
-        CHECK(h.s.matchOnlineLevel(lower(demon->name), 10) == demon);
-        CHECK(h.s.matchOnlineLevel(demon->name, 3) == nullptr);      // unrated copy
-        CHECK(h.s.matchOnlineLevel("Not A Real Level", 10) == nullptr);
+        CHECK(demon->gdId > 0);
+        CHECK(h.s.matchOnlineLevel(demon->gdId, "renamed", 0) == demon);       // the ID decides
+        CHECK(h.s.matchOnlineLevel(123, demon->name, 10) == nullptr);           // same-name copy, other ID
+        CHECK(h.s.matchOnlineLevel(123, "Not A Real Level", 10) == nullptr);
     }
     // refused connection
     Harness h4;

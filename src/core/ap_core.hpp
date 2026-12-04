@@ -30,6 +30,7 @@ struct Level {
     bool needsUnlock = false;
     int64_t locId = 0;
     std::vector<int64_t> coinIds;
+    int64_t gdId = 0;                   // online level ID (demons); 0 = match by name (old slot data)
 };
 
 struct ItemInfo {
@@ -117,7 +118,8 @@ public:
 
     // --- game events ---------------------------------------------------------------------------
     const Level* matchMainLevel(int gdLevelId) const;         // official levels: GD id == idx (1..22)
-    const Level* matchOnlineLevel(const std::string& name, int stars) const;   // rated demons by name
+    // online demons: by level ID; slot data without IDs falls back to the name of a rated level
+    const Level* matchOnlineLevel(int64_t gdLevelId, const std::string& name, int stars) const;
     std::string playBlock(int idx) const;                     // "" = may enter, else why not (locks + traps)
     std::string lockReason(const Level& lv) const;            // items / keys / coins only
     AttemptRules attemptStart(int idx);                       // entering a level

@@ -41,6 +41,7 @@ SlotConfig SlotConfig::fromJson(const Json& sd) {
         lv.needsUnlock = j["needs_unlock"].asBool(false);
         lv.locId = j["loc_id"].asInt();
         for (auto& id : j["coin_ids"].items()) lv.coinIds.push_back(id.asInt());
+        lv.gdId = j["gd_id"].asInt(0);
         c.levels.push_back(std::move(lv));
     }
     for (auto& kv : sd["items"].members()) {
@@ -201,11 +202,13 @@ const Level* Session::matchMainLevel(int gdLevelId) const {
     return lv && lv->tier == "main" && lv->kind == "level" ? lv : nullptr;
 }
 
-const Level* Session::matchOnlineLevel(const std::string& name, int stars) const {
+const Level* Session::matchOnlineLevel(int64_t gdLevelId, const std::string& name, int stars) const {
+    for (auto& lv : cfg.levels)                                    // the ID is exact: copies have other IDs
+        if (lv.kind == "level" && lv.tier != "main" && lv.gdId != 0 && lv.gdId == gdLevelId) return &lv;
     if (stars < 10) return nullptr;                                // the real demons are rated; copies rarely are
     std::string want = lower(name);
     for (auto& lv : cfg.levels)
-        if (lv.kind == "level" && lv.tier != "main" && lower(lv.name) == want) return &lv;
+        if (lv.kind == "level" && lv.tier != "main" && lv.gdId == 0 && lower(lv.name) == want) return &lv;
     return nullptr;
 }
 

@@ -244,7 +244,7 @@ static int seedLevelIdx(GJGameLevel* level) {
         auto* lv = s.matchMainLevel(id);
         return lv ? lv->idx : -1;
     }
-    auto* lv = s.matchOnlineLevel(std::string(level->m_levelName), level->m_stars.value());
+    auto* lv = s.matchOnlineLevel(id, std::string(level->m_levelName), level->m_stars.value());
     return lv ? lv->idx : -1;
 }
 
