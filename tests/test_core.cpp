@@ -327,10 +327,10 @@ static void testFirstConnectFloodIsSummarised(const Json& sd) {
 static void testGauntletTracking(const Json& sd) {
     Harness h;
     h.connect(sd);
-    int fire = h.s.gauntletIdx("Fire");
+    int fire = h.s.gauntletIdx("NCS II");
     if (fire < 0) return;                                           // seed without gauntlets
-    CHECK_EQ(h.s.gauntletIdx("fire"), fire);                       // case doesn't matter
-    CHECK_EQ(h.s.gauntletIdx("Magic"), -1);                        // not in the world
+    CHECK_EQ(h.s.gauntletIdx("ncs ii"), fire);                       // case doesn't matter
+    CHECK_EQ(h.s.gauntletIdx("Fire"), -1);                         // not in the world
     std::vector<int64_t> ids = {101, 102, 103, 104, 105};
     h.items(0, {});
     CHECK(!h.s.gauntletBlock(fire).empty());                        // nothing unlocked yet

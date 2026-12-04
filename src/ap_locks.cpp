@@ -22,6 +22,12 @@ const std::map<std::string, Theme>& themes() {
         {"lava", {0xff4d2e, 0x4a0f08, 0xffb347}},    {"bonus", {0xffd84a, 0x4a3a08, 0xfff6b0}},
         {"chaos", {0xff4fd8, 0x3d0f36, 0xffd0f5}},   {"demon", {0xe0313c, 0x3d0a10, 0xff9da3}},
         {"time", {0xe0b97a, 0x3d2d14, 0xfff1d6}},    {"crystal", {0x5ff0e0, 0x0f3d3a, 0xe0fffb}},
+        {"ncsi", {0x3fd8ff, 0x0c2f3d, 0xe6fbff}},    {"ncsii", {0xff9f3f, 0x3d220c, 0xfff0dc}},
+        {"space", {0x7f8cff, 0x14183d, 0xdfe3ff}},
+        {"cosmos", {0xc77dff, 0x2a0f3d, 0xf3e0ff}},  {"random", {0xffb13f, 0x3d2a0c, 0xfff0d0}},
+        {"chance", {0x4fe39a, 0x0f3d26, 0xdcffee}},  {"future", {0x4fc3ff, 0x0c2a3d, 0xe0f6ff}},
+        {"utopia", {0x9df07a, 0x1f3d14, 0xefffe0}},  {"cinema", {0xff5a5a, 0x3d0c0c, 0xffe0e0}},
+        {"love", {0xff7fb8, 0x3d0f24, 0xffe3f0}},
         {"level", {0xffc83d, 0x3a2a08, 0x1a1205}},
     };
     return t;
@@ -112,7 +118,8 @@ void emblem(Painter& p, const std::string& theme, float cx, float cy, float s, c
 
 std::string themeForGauntlet(const std::string& shortName) {
     std::string t;
-    for (char c : shortName) t += static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    for (char c : shortName)                                   // "NCS II" -> "ncsii"
+        if (c != ' ') t += static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
     return themes().count(t) ? t : "bonus";
 }
 

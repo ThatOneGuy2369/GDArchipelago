@@ -187,9 +187,16 @@ using apmod::session;
 static int g_gauntletIdx = -1;
 static std::vector<int64_t> g_gauntletLevels;
 
+// GD's gauntlet type IDs (Geode's GauntletType enum) -> the short names the world uses
 static const char* gauntletName(int type) {
-    static const char* names[] = {"", "Fire", "Ice", "Poison", "Shadow", "Lava", "Bonus", "Chaos", "Demon", "Time", "Crystal"};
-    return type >= 1 && type <= 10 ? names[type] : "";
+    static const char* names[] = {"", "Fire", "Ice", "Poison", "Shadow", "Lava", "Bonus", "Chaos", "Demon", "Time",
+        "Crystal", "Magic", "Spike", "Monster", "Doom", "Death", "Forest", "Rune", "Force", "Spooky", "Dragon",
+        "Water", "Haunted", "Acid", "Witch", "Power", "Potion", "Snake", "Toxic", "Halloween", "Treasure", "Ghost",
+        "Spider", "Gem", "Inferno", "Portal", "Strange", "Fantasy", "Christmas", "Surprise", "Mystery", "Cursed",
+        "Cyborg", "Castle", "Grave", "Temple", "World", "Galaxy", "Universe", "Discord", "Split", "NCS I", "NCS II",
+        "Space", "Cosmos", "Random", "Chance", "Future", "Utopia", "Cinema", "Love"};
+    constexpr int n = static_cast<int>(sizeof(names) / sizeof(names[0]));
+    return type >= 1 && type < n ? names[type] : "";
 }
 
 class $modify(APGauntletLayer, GauntletLayer) {
