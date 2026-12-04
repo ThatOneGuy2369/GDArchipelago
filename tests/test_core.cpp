@@ -359,7 +359,7 @@ static void testGauntletTracking(const Json& sd) {
     // levels beaten earlier (all already recorded) send the check when the gauntlet is opened once it's unlocked
     Harness h2;
     h2.connect(sd);
-    int ice = h2.s.gauntletIdx("Ice");
+    int ice = h2.s.gauntletIdx("Love");
     h2.s.state.gauntletBeaten[ice] = {1, 2, 3};
     h2.items(0, all);
     CHECK_EQ(h2.s.gauntletOpened(ice, {1, 2, 3}), 3);
