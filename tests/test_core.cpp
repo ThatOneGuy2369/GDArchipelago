@@ -372,6 +372,63 @@ static void testGauntletTracking(const Json& sd) {
     CHECK(h2.s.state.completed.count(ice) == 1);
 }
 
+static void testDeathLinkAndMissingCoins(const Json& base) {
+    // --- DeathLink on, amnesty 2: every third death goes out
+    Json sd = Json::parse(base.dump());
+    sd.set("death_link", true).set("death_link_amnesty", 2);
+    Harness h;
+    h.s.now = [] { return 1234.5; };
+    h.connect(sd);
+    CHECK_EQ(h.count("ConnectUpdate"), 1);
+    CHECK(!h.s.playerDied("Seal"));
+    CHECK(!h.s.playerDied("Seal"));
+    CHECK(h.s.playerDied("Seal"));
+    CHECK_EQ(h.count("Bounce"), 1);
+    CHECK(!h.s.playerDied("Seal"));                                  // counter restarted
+    CHECK_EQ(h.count("Bounce"), 1);
+    h.feed(R"([{"cmd":"Bounced","tags":["DeathLink"],"data":{"time":1234.5,"source":"Me","cause":"x"}}])");
+    CHECK(!h.s.takeIncomingDeath());                                 // our own echo
+    h.feed(R"([{"cmd":"Bounced","tags":["DeathLink"],"data":{"time":99,"source":"Alice","cause":"Alice fell"}}])");
+    std::string cause;
+    CHECK(h.s.takeIncomingDeath(&cause));
+    CHECK_EQ(cause, std::string("Alice fell"));
+    CHECK(!h.s.takeIncomingDeath());                                 // applied once
+    h.feed(R"([{"cmd":"Bounced","tags":["Other"],"data":{"source":"Alice"}}])");
+    CHECK(!h.s.takeIncomingDeath());
+
+    // --- DeathLink off: nothing joins, nothing is sent or received
+    Harness off;
+    off.connect(base);
+    CHECK_EQ(off.count("ConnectUpdate"), 0);
+    for (int i = 0; i < 5; ++i) CHECK(!off.s.playerDied("Seal"));
+    CHECK_EQ(off.count("Bounce"), 0);
+    off.feed(R"([{"cmd":"Bounced","tags":["DeathLink"],"data":{"source":"Alice"}}])");
+    CHECK(!off.s.takeIncomingDeath());
+
+    // --- a demon with only 1 coin: coin checks 2 and 3 are sent when it is beaten
+    Harness c;
+    c.connect(base);
+    std::vector<int64_t> all;
+    for (auto& kv : c.s.cfg.items) if (kv.second.kind != "trap") all.push_back(kv.first);
+    c.items(0, all);
+    const Level* demon = nullptr;
+    for (auto& lv : c.s.cfg.levels) if (lv.tier != "main" && lv.kind == "level" && lv.coinIds.size() == 3) { demon = &lv; break; }
+    if (demon && c.s.cfg.includeCoins) {
+        CHECK_EQ(c.s.reportMissingCoins(demon->idx, 1), 0);          // not beaten yet: nothing
+        std::string why;
+        bool ok = c.s.reportLevel(demon->idx, &why);
+        CHECK(ok);
+        CHECK(c.s.reportCoin(demon->idx, 1));
+        CHECK_EQ(c.s.reportMissingCoins(demon->idx, 1), 2);
+        auto ch = c.checks();
+        CHECK(std::count(ch.begin(), ch.end(), demon->coinIds[1]) == 1);
+        CHECK(std::count(ch.begin(), ch.end(), demon->coinIds[2]) == 1);
+        CHECK_EQ(c.s.reportMissingCoins(demon->idx, 0), 0);          // already sent
+        const Level* main = c.s.cfg.level(1);
+        if (main && c.s.reportLevel(1)) CHECK_EQ(c.s.reportMissingCoins(1, 0), 0);   // main levels always have 3
+    }
+}
+
 int main() {
     Json fx = loadFixtures();
     testJson();
@@ -383,6 +440,7 @@ int main() {
     testTraps(fx[0]["slot_data"]);
     testGauntletTracking(fx[0]["slot_data"]);
     testFirstConnectFloodIsSummarised(fx[0]["slot_data"]);
+    for (auto& f : fx.items()) testDeathLinkAndMissingCoins(f["slot_data"]);
     std::cout << g_pass << " checks passed, " << g_fail << " failed\n";
     return g_fail ? 1 : 0;
 }

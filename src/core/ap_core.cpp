@@ -29,6 +29,8 @@ SlotConfig SlotConfig::fromJson(const Json& sd) {
     c.coinLocks = sd["coin_locks"].asBool(false);
     c.levelUnlocks = sd["level_unlocks"].asBool(true);
     c.keysRequired = static_cast<int>(sd["keys_required"].asInt(0));
+    c.deathLink = sd["death_link"].asBool(false);
+    c.deathLinkAmnesty = std::max(0, static_cast<int>(sd["death_link_amnesty"].asInt(0)));
     for (auto& j : sd["levels"].items()) {
         Level lv;
         lv.idx = static_cast<int>(j["idx"].asInt());
@@ -330,6 +332,38 @@ bool Session::reportGauntlet(int idx, std::string* why) {
     return reportLevel(idx, why);
 }
 
+int Session::reportMissingCoins(int idx, int coinsInLevel) {
+    const Level* lv = hasConfig ? cfg.level(idx) : nullptr;
+    if (!lv || lv->tier == "main" || !state.completed.count(idx)) return 0;    // main levels always have 3
+    int sent = 0;
+    for (int n = std::max(1, coinsInLevel + 1); n <= static_cast<int>(lv->coinIds.size()); ++n)
+        if (reportCoin(idx, n)) ++sent;
+    return sent;
+}
+
+bool Session::playerDied(const std::string& levelName) {
+    if (!hasConfig || !cfg.deathLink || !connected) return false;
+    if (++m_deathCount <= cfg.deathLinkAmnesty) return false;
+    m_deathCount = 0;
+    double t = now ? now() : 0.0;
+    m_lastDeathSent = t;
+    Json tags = Json::array();
+    tags.push(Json("DeathLink"));
+    Json data = Json::object();
+    data.set("time", Json(t)).set("source", slotName).set("cause", slotName + " died on " + levelName);
+    Json p = Json::object();
+    p.set("cmd", "Bounce").set("tags", tags).set("data", data);
+    send(p);
+    return true;
+}
+
+bool Session::takeIncomingDeath(std::string* cause) {
+    if (!m_incomingDeath) return false;
+    m_incomingDeath = false;
+    if (cause) *cause = m_incomingCause;
+    return true;
+}
+
 int Session::gauntletIdx(const std::string& shortName) const {
     std::string want = lower(shortName + " Gauntlet");
     for (auto& lv : cfg.levels)
@@ -477,8 +511,17 @@ void Session::onMessage(const std::string& text) {
                 send(locationChecks(resend));
                 for (auto id : resend) checked.insert(id);
             }
+            m_deathCount = 0;
+            m_incomingDeath = false;
+            if (cfg.deathLink) {                                   // join the DeathLink group
+                Json tags = Json::array();
+                tags.push(Json("DeathLink"));
+                Json up = Json::object();
+                up.set("cmd", "ConnectUpdate").set("tags", tags);
+                send(up);
+            }
             notify(Notice::Kind::Info, "Connected as " + slotName + ". Goal: beat " + std::to_string(cfg.goalCount) +
-                                           " level(s).");
+                                           " level(s)." + (cfg.deathLink ? " DeathLink is on." : ""));
             evaluate();
         } else if (cmd == "ReceivedItems") {
             std::vector<int64_t> ids;
@@ -501,7 +544,18 @@ void Session::onMessage(const std::string& text) {
         } else if (cmd == "RoomUpdate") {
             for (auto& id : pkt["checked_locations"].items()) checked.insert(id.asInt());
         }
-        // PrintJSON, Bounced, DataPackage and the rest are not needed by the mod.
+        else if (cmd == "Bounced" && hasConfig && cfg.deathLink) {
+            bool isDeath = false;
+            for (auto& t : pkt["tags"].items()) if (t.asString() == "DeathLink") isDeath = true;
+            const Json& d = pkt["data"];
+            if (!isDeath || d["source"].asString() == slotName) continue;      // our own echo
+            if (m_lastDeathSent >= 0 && d["time"].asDouble(-2) == m_lastDeathSent) continue;
+            m_incomingDeath = true;
+            std::string cause = d["cause"].asString();
+            m_incomingCause = cause.empty() ? d["source"].asString() + " died" : cause;
+            notify(Notice::Kind::Trap, "DeathLink: " + m_incomingCause);
+        }
+        // PrintJSON, DataPackage and the rest are not needed by the mod.
     }
 }
 

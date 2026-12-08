@@ -45,6 +45,8 @@ struct SlotConfig {
     bool coinLocks = false;
     bool levelUnlocks = true;
     int keysRequired = 0;
+    bool deathLink = false;
+    int deathLinkAmnesty = 0;           // deaths you may take before one is sent out
     std::vector<Level> levels;
     std::map<int64_t, ItemInfo> items;
 
@@ -127,6 +129,17 @@ public:
     bool modeAllowed(int idx, const std::string& mode) const; // touching a gamemode portal
     bool reportLevel(int idx, std::string* why = nullptr);    // beat a level
     bool reportCoin(int idx, int n);                          // collected coin n (1-3) and finished
+    // Beat an online level that has only `coinsInLevel` coins: its coin checks past that count
+    // can't be collected, so they are sent now. Returns how many were sent.
+    int reportMissingCoins(int idx, int coinsInLevel);
+
+    // --- DeathLink (only when the seed turned it on) ---------------------------------------------
+    // A death in an Archipelago level. Every (amnesty + 1)th one is sent out; true when it was sent.
+    bool playerDied(const std::string& levelName);
+    // A death from another player, waiting to be applied (cause filled in). Clears it.
+    bool takeIncomingDeath(std::string* cause = nullptr);
+    int deathsUntilLink() const { return cfg.deathLinkAmnesty - m_deathCount; }
+    std::function<double()> now;                              // seconds since the epoch, for Bounce packets
     bool reportGauntlet(int idx, std::string* why = nullptr); // manual backup: finished every level of a gauntlet
 
     // --- gauntlets, tracked automatically -------------------------------------------------------
@@ -157,6 +170,10 @@ private:
 
     std::vector<std::string> m_out;
     std::vector<Notice> m_notices;
+    int m_deathCount = 0;
+    bool m_incomingDeath = false;
+    std::string m_incomingCause;
+    double m_lastDeathSent = -1;
 };
 
 }  // namespace apgd

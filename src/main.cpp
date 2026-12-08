@@ -17,6 +17,7 @@
 #include <Geode/utils/file.hpp>
 
 #include <cctype>
+#include <chrono>
 #include <cmath>
 #include <climits>
 #include <random>
@@ -59,6 +60,10 @@ void setupOnce() {
     };
     static std::mt19937 rng{std::random_device{}()};
     g_session.random = [] { return static_cast<uint32_t>(rng()); };
+    g_session.now = [] {
+        using namespace std::chrono;
+        return duration_cast<duration<double>>(system_clock::now().time_since_epoch()).count();
+    };
     // One id per install so the server recognises reconnects from the same game.
     std::string uuid = Mod::get()->getSavedValue<std::string>("uuid", "");
     if (uuid.empty()) {
@@ -162,6 +167,7 @@ void syncSavedCoins() {
 
 void pump() {
     syncSavedCoins();
+    if (!PlayLayer::get()) g_session.takeIncomingDeath();      // a DeathLink only hits you mid-level
     for (auto& msg : g_session.takeOutgoing()) {
         if (!g_ws.send(msg)) log::warn("Archipelago: not connected, message kept for the next connection");
     }
@@ -266,6 +272,7 @@ public:                                        // the coin and portal hooks belo
         bool practice = false;
         bool leaving = false;
         bool warnedMode = false;
+        bool apKill = false;                  // the next death is ours (locked portal / DeathLink): don't send it
         std::set<int> coins;
         apgd::AttemptRules rules;
     };
@@ -347,6 +354,10 @@ public:                                        // the coin and portal hooks belo
             if (auto* lv = session().cfg.level(m_fields->idx))
                 for (int n : apmod::savedCoins(m_level, static_cast<int>(lv->coinIds.size()))) coins.insert(n);
             for (int n : coins) session().reportCoin(m_fields->idx, n);
+            // Online demons have 3 coin checks each; ones the level doesn't have are sent on completion.
+            int inLevel = m_coinArray ? static_cast<int>(m_coinArray->count()) : m_level->m_coins;
+            if (int extra = session().reportMissingCoins(m_fields->idx, inLevel))
+                log::info("Archipelago: level has {} coin(s); sent {} coin check(s) it can't hold", inLevel, extra);
         } else {
             Notification::create("Archipelago: did not count - " + why, NotificationIcon::Error, 4.f)->show();
         }
@@ -384,8 +395,35 @@ public:                                        // the coin and portal hooks belo
         }
         Ref<PlayLayer> self = this;
         Ref<PlayerObject> who = player;
+        m_fields->apKill = true;
         geode::queueInMainThread([self, who] { self->destroyPlayer(who, nullptr); });
         return true;
+    }
+
+    // ---- DeathLink
+    void destroyPlayer(PlayerObject* player, GameObject* object) {
+        bool wasDead = player && player->m_isDead;
+        PlayLayer::destroyPlayer(player, object);
+        if (!player || wasDead || !player->m_isDead || object == m_anticheatSpike) return;
+        bool ours = m_fields->apKill;
+        m_fields->apKill = false;
+        bool apLevel = m_fields->idx >= 0 || m_fields->gauntlet >= 0;
+        if (ours || !apLevel || m_fields->practice || m_fields->leaving || m_fields->completed) return;
+        if (session().playerDied(std::string(m_level->m_levelName))) {
+            Notification::create("DeathLink sent", NotificationIcon::Warning, 2.f)->show();
+            apmod::pump();
+        }
+    }
+
+    void postUpdate(float dt) {
+        PlayLayer::postUpdate(dt);
+        std::string cause;
+        if (!session().takeIncomingDeath(&cause)) return;
+        bool apLevel = m_fields->idx >= 0 || m_fields->gauntlet >= 0;
+        if (!apLevel || m_fields->leaving || m_fields->completed || !m_player1 || m_player1->m_isDead) return;
+        Notification::create("DeathLink: " + cause, NotificationIcon::Error, 3.f)->show();
+        m_fields->apKill = true;
+        destroyPlayer(m_player1, nullptr);
     }
 };
 
