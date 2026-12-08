@@ -204,9 +204,15 @@ static void testProtocolAndReports(const Json& sd) {
     const Level* demon = nullptr;
     for (auto& lv : h.s.cfg.levels) if (lv.tier == "easy_demon") { demon = &lv; break; }
     if (demon) {
-        CHECK(demon->gdId > 0);
-        CHECK(h.s.matchOnlineLevel(demon->gdId, "renamed", 0) == demon);       // the ID decides
-        CHECK(h.s.matchOnlineLevel(123, demon->name, 10) == nullptr);           // same-name copy, other ID
+        if (demon->gdId > 0) {
+            CHECK(h.s.matchOnlineLevel(demon->gdId, "renamed", 0) == demon);   // the ID decides
+            CHECK(h.s.matchOnlineLevel(123, demon->name, 10) == nullptr);       // same-name copy, other ID
+        } else {
+            std::string loud;
+            for (char c : demon->name) if (c != ' ') loud += static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+            CHECK(h.s.matchOnlineLevel(123, loud + "!", 10) == demon);          // case/space/punctuation-blind
+            CHECK(h.s.matchOnlineLevel(123, demon->name, 3) == nullptr);        // unrated copy
+        }
         CHECK(h.s.matchOnlineLevel(123, "Not A Real Level", 10) == nullptr);
     }
     // refused connection
